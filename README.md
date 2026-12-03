@@ -1,93 +1,20 @@
-<div align="center">
-
 # 🚀 PasarGuard Multi-Node Auto-Deployer
 
-[![Author: Saeed SK](https://img.shields.io/badge/Author-Saeed%20SK%20(@saeedsk32)-blueviolet.svg?style=flat&logo=github)](https://github.com/saeedsk32)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
-[![Bash](https://img.shields.io/badge/Language-Bash-4EAA25.svg)](https://www.gnu.org/software/bash/)
-[![Ubuntu](https://img.shields.io/badge/OS-Ubuntu%2022.04%20%7C%2024.04-E95420.svg)](https://ubuntu.com/)
-[![Cloudflare](https://img.shields.io/badge/Cloudflare-DNS%20v4-F38020.svg)](https://cloudflare.com/)
+**Author:** Saeed SK (`@saeedsk32`) | **Version:** `v1.0.0.3` (Pre-release) | **OS:** Ubuntu 22.04 / 24.04 LTS
 
-**Enterprise-grade DevOps CLI toolkit for orchestrating PasarGuard nodes, automated Cloudflare DNS management, multi-IP routing, and zero-config Let's Encrypt Wildcard SSL.**
+Modular DevOps CLI & automation framework for orchestrating PasarGuard nodes, Cloudflare DNS/Clean IPs, SSL/Wildcard certificate workflows, backup/restore, diagnostics, and web dashboard management.
 
-Developed with ❤️ by **[Saeed SK](https://github.com/saeedsk32)**
+## ⚡ Quick Install (`v1.0.0.3`)
 
-[English](#-english-overview) • [راهنمای فارسی](#-راهنمای-فارسی) • [Quick Install](#-quick-install) • [Author](#-author)
+~~~bash
+bash <(curl -Ls [https://raw.githubusercontent.com/saeedsk32/pasarguard-deployer/v1.0.0.3/deploy.sh](https://raw.githubusercontent.com/saeedsk32/pasarguard-deployer/v1.0.0.3/deploy.sh))
+~~~
 
-</div>
+## 📦 Key Modules & Capabilities (`v1.0.0.3`)
 
----
-
-<h2 id="-english-overview">🌐 English Overview</h2>
-
-### ✨ Core Features
-
-- 🔐 **Zero-Config Wildcard SSL**: Issues and renews Let's Encrypt Wildcard certificates via Cloudflare DNS plugin with cross-signed .
-- 🚀 **Automated Node Provisioning**: Native  CLI orchestration with pre-injected SSL chains, TCP BBR optimization, and dual-protocol support ( & ).
-- 🔁 **1-Click Server IP Migration**: Move nodes to new servers/IPs instantly with automated Cloudflare DNS updates and inventory sync.
-- ⚡ **Cloudflare DNS Center**:
-  - **Round-Robin Clean IPs**: Attach clean IPv4/IPv6 address pools to single or multiple subdomains.
-  - **Interactive TUI Table**: Multi-select, bulk comment editing, and batch subdomain renaming.
-  - **DNS Templates**: Ready-to-use subdomain presets for rapid scaling.
-- 💾 **Full Disaster Recovery**: 1-click database & SSL cert archiving with an instant temporary browser download server ().
-
----
-
-### ⚡ Quick Install
-
-Run this one-liner on your **Master Server (Ubuntu 20.04/22.04/24.04)**:
-
-```bash
-bash -c "$(curl -fsSL https://raw.githubusercontent.com/saeedsk32/pasarguard-deployer/main/install.sh)"
-```
-
-To launch the dashboard anytime:
-```bash
-pg-deploy
-```
-
----
-
-<div dir="rtl">
-
-<h2 id="-راهنمای-فارسی">🇮🇷 راهنمای فارسی</h2>
-
-ابزار جامع، ماژولار و تعاملی تحت خط فرمان (TUI) توسعه‌داده‌شده توسط **سعید (saeedsk32)** جهت اتصال سریع نودها به پنل مستر پاسارگارد، مدیریت کامل DNS کلودفلر، گواهی‌های Wildcard و بازیابی اضطراری اطلاعات.
-
-### 🌟 قابلیت‌های برجسته
-
-- 🔐 **صدور و اتصال خودکار گواهی Wildcard SSL**: صدور بدون نیاز به باز بودن پورت ۸۰ بر پایه Cloudflare DNS Plugin با پشتیبانی از زنجیره ISRG Root X1.
-- 🚀 **دیپلوی خودکار نودها**: هماهنگ با ابزار رسمی `pg-node`، فعال‌سازی کرنل BBR، و امکان انتخاب پروتکل `gRPC` (پیش‌فرض) یا `REST`.
-- 🔁 **مهاجرت آنی آی‌پی (1-Click IP Migration)**: تغییر آدرس آی‌پی سرور نود و آپدیت خودکار تمام رکوردهای ساب‌دامین در کلودفلر تنها با یک دستور.
-- ⚡ **مرکز مدیریت دی‌ان‌اس و آی‌پی‌های تمیز**:
-  - ثبت توزیع‌شده (Round-Robin) ده‌ها IP تمیز کلودفلر روی یک ساب‌دامین.
-  - جدول تعاملی با قابلیت انتخاب چندگانه (`all` یا شماره‌ای) جهت حذف، ویرایش کامنت و انتقال دسته‌جمعی ساب‌دامین‌ها.
-  - قالب‌های آماده (Presets) برای نام‌گذاری سریع رکوردها در هنگام نصب نود.
-- 💾 **مرکز بکاپ و ریستور**: آرشیو کامل پایگاه داده و گواهی‌ها به همراه **لینک مستقیم دانلود در مرورگر** روی پورت موقت `8088`.
-
-### 🏛️ معماری منوها
-
-</div>
-
-```text
-╭────────────────────────────────────────────────────────────────────────╮
-│  [1] 🚀 Node Management Center     Deploy, 1-Click Migrate, Inbounds   │
-│  [2] 🌐 Domains & SSL Manager      Certbot, Wildcards, Multi-SSL Sync  │
-│  [3] ⚡ Cloudflare DNS Center      Clean IPs Table, Presets Templates  │
-│  [4] 💾 Backup & Restore Center    1-Click Download Link & Recovery    │
-│  [5] 📋 Diagnostics & Log Trace    View Live Operations History        │
-╰────────────────────────────────────────────────────────────────────────╯
-```
-
----
-
-## 👨‍💻 Author
-
-- **Saeed SK**
-  - GitHub: [@saeedsk32](https://github.com/saeedsk32)
-
----
-
-## 📄 License
-
-This project is licensed under the [MIT License](LICENSE) - Copyright (c) 2026 Saeed SK.
+- **Module 1 — Node Management Center (`modules/01-nodes.sh`):** Interactive node deployment (`deploy_new_node`), management of saved nodes (`manage_saved_nodes`), attaching existing active nodes (`add_existing_active_node`), TCP BBR tuning, SAN Self-Signed cert generation, multi-SSL pre-seeding, and node-level DNS management.
+- **Module 2 — Domains & SSL Manager:** Cloudflare domain profile management (`domains.json`) and Let's Encrypt Wildcard SSL issuance/renewal via DNS-01 (`certbot --dns-cloudflare`).
+- **Module 3 — Cloudflare DNS & Clean IPs Center:** Round-Robin IP attachment to subdomains and reusable DNS preset templates (`dns_presets.json`).
+- **Module 4 — Backup & Restore Center:** Compressed `.tar.gz` backup archives of JSON inventories/configs (`domains.json`, `nodes.json`, `dns_presets.json`) and archive restoration.
+- **Module 5 — Diagnostics & Log Trace:** Live inspection of operation history (`deployer.log`).
+- **Module 6 — Web Dashboard Manager:** Control and configuration (`web_config.json`) for the web interface service (`pg-deploy-web.service`).
