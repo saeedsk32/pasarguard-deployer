@@ -1,20 +1,15 @@
-# 🚀 PasarGuard Multi-Node Auto-Deployer
+# PasarGuard Multi-Node Auto-Deployer (v1.0.0.4)
 
-**Author:** Saeed SK (`@saeedsk32`) | **Version:** `v1.0.0.3` (Pre-release) | **OS:** Ubuntu 22.04 / 24.04 LTS
+Modular CLI and Web Dashboard orchestrator by Saeed SK (@saeedsk32) for PasarGuard nodes, Cloudflare DNS, wildcard SSL certificates, and server backups.
 
-Modular DevOps CLI & automation framework for orchestrating PasarGuard nodes, Cloudflare DNS/Clean IPs, SSL/Wildcard certificate workflows, backup/restore, diagnostics, and web dashboard management.
+## One-Line Installation (v1.0.0.4)
 
-## ⚡ Quick Install (`v1.0.0.3`)
+```bash
+bash -c 'set -e; git clone -b v1.0.0.4 --depth 1 [https://github.com/saeedsk32/pasarguard-deployer.git](https://github.com/saeedsk32/pasarguard-deployer.git) /root/pasarguard-deployer 2>/dev/null || (cd /root/pasarguard-deployer && git fetch -t && git checkout v1.0.0.4); cd /root/pasarguard-deployer; chmod +x install.sh deploy.sh modules/*.sh; bash install.sh'
+```
 
-~~~bash
-bash <(curl -Ls [https://raw.githubusercontent.com/saeedsk32/pasarguard-deployer/v1.0.0.3/deploy.sh](https://raw.githubusercontent.com/saeedsk32/pasarguard-deployer/v1.0.0.3/deploy.sh))
-~~~
+## What is New in v1.0.0.4
 
-## 📦 Key Modules & Capabilities (`v1.0.0.3`)
-
-- **Module 1 — Node Management Center (`modules/01-nodes.sh`):** Interactive node deployment (`deploy_new_node`), management of saved nodes (`manage_saved_nodes`), attaching existing active nodes (`add_existing_active_node`), TCP BBR tuning, SAN Self-Signed cert generation, multi-SSL pre-seeding, and node-level DNS management.
-- **Module 2 — Domains & SSL Manager:** Cloudflare domain profile management (`domains.json`) and Let's Encrypt Wildcard SSL issuance/renewal via DNS-01 (`certbot --dns-cloudflare`).
-- **Module 3 — Cloudflare DNS & Clean IPs Center:** Round-Robin IP attachment to subdomains and reusable DNS preset templates (`dns_presets.json`).
-- **Module 4 — Backup & Restore Center:** Compressed `.tar.gz` backup archives of JSON inventories/configs (`domains.json`, `nodes.json`, `dns_presets.json`) and archive restoration.
-- **Module 5 — Diagnostics & Log Trace:** Live inspection of operation history (`deployer.log`).
-- **Module 6 — Web Dashboard Manager:** Control and configuration (`web_config.json`) for the web interface service (`pg-deploy-web.service`).
+- Backup & Restore Center (CLI & Web): instant export to backups/downloads, multi-select (1 2 / 1,2), new/old keywords, rename, and Select All in Web UI.
+- Domains, Wildcards & SSL Manager (CLI & Web): domain profiles in domains.json, standard and Cloudflare DNS-01 wildcard SSL, certificate scan/import, service reload, and quick DNS records.
+- Release hygiene: VERSION set to 1.0.0.4, tagged v1.0.0.4, and .gitignore updated.
