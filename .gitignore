@@ -1,7 +1,6 @@
-domains.json
-nodes.json
-config.env
-deployer.log
-*.tmp
-*.ini
-web_config.json
+__pycache__/
+*.py[cod]
+backups/*.tar.gz
+backups/downloads/
+*.log
+.env
