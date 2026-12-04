@@ -154,6 +154,10 @@ else
     echo -e "${C_RED}Error: modules/01-nodes.sh not found!${RST}"
     exit 1
 fi
+[ -f "$APP_DIR/modules/02-domains-ssl.sh" ] && source "$APP_DIR/modules/02-domains-ssl.sh"
+[ -f "$APP_DIR/modules/03-dns-center.sh" ] && source "$APP_DIR/modules/03-dns-center.sh"
+[ -f "$APP_DIR/modules/04-extras.sh" ] && source "$APP_DIR/modules/04-extras.sh"
+[ -f "$APP_DIR/modules/06-web.sh" ] && source "$APP_DIR/modules/06-web.sh"
 
 init_db
 sudo apt-get install -qq -y jq sshpass curl tar certbot python3 >/dev/null 2>&1
@@ -177,14 +181,12 @@ while true; do
     case "$MAIN_CHOICE" in
         1) node_management_menu ;;
         2) 
-            # در صورت نیاز می‌توانید ماژول دامنه‌ها را هم بعداً به پوشه modules منتقل کنید
-            echo -e "  ${C_YELLOW}Domains Manager menu (Can be modularized next)${RST}"
-            read -rp "Press [ENTER]..." < /dev/tty
+                domains_ssl_menu
             ;;
-        3) echo -e "  ${C_YELLOW}DNS Center${RST}"; read -rp "Press [ENTER]..." < /dev/tty ;;
-        4) echo -e "  ${C_YELLOW}Backup Center${RST}"; read -rp "Press [ENTER]..." < /dev/tty ;;
-        5) echo -e "  ${C_YELLOW}Logs${RST}"; read -rp "Press [ENTER]..." < /dev/tty ;;
-        6) echo -e "  ${C_YELLOW}Web Dashboard${RST}"; read -rp "Press [ENTER]..." < /dev/tty ;;
+        3) cloudflare_dns_center ;;
+        4) backup_restore_center ;;
+        5) view_logs ;;
+        6) web_dashboard_menu ;;
         0) echo -e "\n  ${C_GREEN}Goodbye!${RST}\n"; exit 0 ;;
         *) ;;
     esac

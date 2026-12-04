@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PasarGuard Deployer — Enterprise Dashboard v1.0</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+<script>
+        function toggleExtraBox(id) {
+            const el = document.getElementById(id);
+            const willOpen = el.classList.contains('hidden');
+            ['box-domains', 'box-dns', 'box-backup', 'box-logs'].forEach(x => document.getElementById(x).classList.add('hidden'));
+            if (willOpen) {
+                el.classList.remove('hidden');
+                if (id === 'box-domains') webLoadDomains();
+                if (id === 'box-dns') webLoadPresets();
+                if (id === 'box-backup') webLoadBackups();
+                if (id === 'box-logs') webLoadLogs();
+            }
+        }
+
+        async function webLoadDomains() {
+            const res = await fetch('/api/domains');
+            const data = await res.json();
+            const box = document.getElementById('domains-list-box');
+            if (!data.ok || !data.domains.length) { box.innerHTML = '<div class="text-gray-500">No domains found.</div>'; return; }
+            box.innerHTML = data.domains.map(d => `
+                <div class="flex flex-wrap justify-between items-center bg-gray-950 border border-gray-800 p-3 rounded-xl gap-2">
+                    <div>
+                        <strong class="text-white">${d.domain}</strong>
+                        <span class="text-gray-500 ml-2">Zone: ${d.zone_id}</span>
+                        <span class="ml-2 ${d.has_cert ? 'text-emerald-400' : 'text-amber-400'}">${d.has_cert ? (d.wildcard ? '● Wildcard SSL' : '● SSL Active') : '○ No SSL'}</span>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="webIssueSsl('${d.domain}', 'wildcard')" class="bg-cyan-700 hover:bg-cyan-600 text-white px-2.5 py-1 rounded-lg">Wildcard SSL</button>
+                        <button onclick="webIssueSsl('${d.domain}', 'http')" class="bg-blue-700 hover:bg-blue-600 text-white px-2.5 py-1 rounded-lg">HTTP SSL</button>
+                        <button onclick="webDeleteDomain('${d.domain}')" class="bg-red-700 hover:bg-red-600 text-white px-2.5 py-1 rounded-lg">Delete</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function webAddDomain() {
+            const res = await fetch('/api/domains/add', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    domain: document.getElementById('dom-name').value,
+                    token: document.getElementById('dom-tok').value,
+                    zone_id: document.getElementById('dom-zid').value
+                })
+            });
+            const d = await res.json();
+            showToast(d.message, !d.ok);
+            if (d.ok) { document.getElementById('dom-name').value = ''; webLoadDomains(); }
+        }
+
+        async function webDeleteDomain(domain) {
+            const res = await fetch('/api/domains/delete', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({domain})
+            });
+            const d = await res.json();
+            showToast(d.message, !d.ok);
+            if (d.ok) webLoadDomains();
+        }
+
+        async function webIssueSsl(domain, mode) {
+            showToast('⏳ Issuing/renewing SSL via Certbot...');
+            const res = await fetch('/api/domains/issue-ssl', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({domain, mode})
+            });
+            const d = await res.json();
+            showToast(d.message, !d.ok);
+            webLoadDomains();
+        }
+
+        async function webAttachIps() {
+            const res = await fetch('/api/dns/attach-clean-ips', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    domain: document.getElementById('dns-dom').value,
+                    subdomain: document.getElementById('dns-sub').value,
+                    ips: document.getElementById('dns-ips').value
+                })
+            });
+            const d = await res.json();
+            showToast(d.message, !d.ok);
+        }
+
+        async function webLoadPresets() {
+            const res = await fetch('/api/dns/presets');
+            const d = await res.json();
+            const box = document.getElementById('presets-list-box');
+            const entries = Object.entries(d.presets || {});
+            box.innerHTML = entries.length ? entries.map(([k, v]) => `
+                <div class="flex justify-between items-center bg-gray-950 border border-gray-800 px-3 py-2 rounded-xl mt-2">
+                    <span><strong class="text-cyan-400">${k}</strong>: ${JSON.stringify(v)}</span>
+                    <button onclick="webDeletePreset('${k}')" class="text-red-400 hover:underline">Delete</button>
+                </div>
+            `).join('') : '<div class="text-gray-500 mt-2">No presets saved.</div>';
+        }
+
+        async function webSavePreset() {
+            const res = await fetch('/api/dns/presets/save', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    name: document.getElementById('preset-name').value,
+                    subdomains: document.getElementById('preset-subs').value
+                })
+            });
+            const d = await res.json();
+            showToast(d.message, !d.ok);
+            if (d.ok) webLoadPresets();
+        }
+
+        async function webDeletePreset(name) {
+            const res = await fetch('/api/dns/presets/delete', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({name})
+            });
+            const d = await res.json();
+            showToast(d.message, !d.ok);
+            if (d.ok) webLoadPresets();
+        }
+
+        async function webLoadBackups() {
+            const res = await fetch('/api/backups');
+            const d = await res.json();
+            const box = document.getElementById('backups-list-box');
+            box.innerHTML = (d.backups && d.backups.length) ? d.backups.map(b => `
+                <div class="flex justify-between items-center bg-gray-950 border border-gray-800 p-3 rounded-xl">
+                    <span><strong class="text-white">${b.name}</strong> <span class="text-gray-500">(${b.size} B)</span></span>
+                    <button onclick="webRestoreBackup('${b.name}')" class="bg-amber-600 hover:bg-amber-500 text-white px-3 py-1 rounded-lg font-bold">Restore</button>
+                </div>
+            `).join('') : '<div class="text-gray-500">No backup files found.</div>';
+        }
+
+        async function webCreateBackup() {
+            const res = await fetch('/api/backups/create', {method: 'POST'});
+            const d = await res.json();
+            showToast(d.message, !d.ok);
+            if (d.ok) webLoadBackups();
+        }
+
+        async function webRestoreBackup(name) {
+            if (!confirm('Restore ' + name + ' and overwrite current JSON files?')) return;
+            const res = await fetch('/api/backups/restore', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({name})
+            });
+            const d = await res.json();
+            showToast(d.message, !d.ok);
+            if (d.ok) setTimeout(() => location.reload(), 900);
+        }
+
+        async function webLoadLogs() {
+            const res = await fetch('/api/logs?lines=80');
+            const d = await res.json();
+            document.getElementById('logs-content-box').textContent = (d.lines && d.lines.length) ? d.lines.join('
+') : 'No logs found.';
+        }
+
+    </script>
+    <style>
+        body { background-color: #07090e; color: #e2e8f0; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+        .glass-card { background: rgba(17, 24, 39, 0.75); backdrop-filter: blur(12px); border: 1px solid rgba(31, 41, 55, 0.8); }
+        .btn-action { transition: all 0.2s ease; }
+        .btn-action:hover { transform: translateY(-1px); filter: brightness(1.1); }
+        .btn-action:active { transform: translateY(0px); }
+        pre { white-space: pre-wrap; word-break: break-all; }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8">
+    <div class="max-w-7xl mx-auto">
+        <!-- Top Navigation / Header -->
+        <div class="glass-card rounded-2xl p-6 mb-8 shadow-2xl flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+            <div>
+                <div class="flex items-center gap-3">
+                    <div class="bg-cyan-500/10 border border-cyan-500/30 p-2.5 rounded-xl text-cyan-400 text-xl font-bold">⚡</div>
+                    <div>
+                        <h1 class="text-2xl font-black tracking-wider text-white">PASARGUARD <span class="text-cyan-400">DEPLOYER</span></h1>
+                        <p class="text-gray-400 text-xs">Secure Token-Authenticated DevOps & Multi-Node Orchestrator</p>
+                    </div>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+                <div class="bg-gray-900/90 border border-gray-800 px-4 py-2 rounded-xl text-xs flex items-center gap-3">
+                    <div>Nodes: <span class="text-white font-bold">{{ nodes|length }}</span></div>
+                    <div class="text-gray-600">│</div>
+                    <div>Domains: <span class="text-cyan-400 font-bold">{{ domains|length }}</span></div>
+                </div>
+                <button onclick="openDeployModal()" class="bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white px-4 py-2.5 rounded-xl text-xs font-bold btn-action shadow-lg shadow-cyan-900/30 flex items-center gap-2">
+                    <span>🚀 Deploy New Node</span>
+                </button>
+                <button onclick="forceRefreshAll()" class="bg-gray-800 hover:bg-gray-700 text-cyan-300 px-4 py-2.5 rounded-xl text-xs font-bold btn-action border border-gray-700">
+                    🔄 Refresh
+                </button>
+            </div>
+        </div>
+
+        <!-- Toast Notification -->
+        <div id="toast" class="fixed bottom-6 right-6 hidden bg-emerald-600 text-white px-5 py-3 rounded-xl shadow-2xl font-bold z-50 text-xs border border-emerald-400/40"></div>
+
+        
+        <!-- Extra Modules Bar (Domains/SSL, DNS, Backup, Logs) -->
+        <div class="glass-card rounded-2xl p-4 mb-8 flex flex-wrap items-center justify-between gap-3">
+            <div class="text-xs text-gray-400 font-bold">🧩 EXTRA MODULES</div>
+            <div class="flex flex-wrap gap-2">
+                <button onclick="toggleExtraBox('box-domains')" class="bg-purple-600/80 hover:bg-purple-500 text-white px-3.5 py-2 rounded-xl text-xs font-bold btn-action">🌐 Domains & SSL</button>
+                <button onclick="toggleExtraBox('box-dns')" class="bg-amber-600/80 hover:bg-amber-500 text-white px-3.5 py-2 rounded-xl text-xs font-bold btn-action">⚡ Clean IPs & Presets</button>
+                <button onclick="toggleExtraBox('box-backup')" class="bg-emerald-600/80 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-xl text-xs font-bold btn-action">💾 Backup & Restore</button>
+                <button onclick="toggleExtraBox('box-logs')" class="bg-slate-700 hover:bg-slate-600 text-cyan-300 px-3.5 py-2 rounded-xl text-xs font-bold btn-action border border-slate-600">📋 Logs</button>
+            </div>
+        </div>
+
+        <!-- Domains & SSL Box -->
+        <div id="box-domains" class="glass-card rounded-2xl p-5 mb-8 hidden text-xs space-y-4">
+            <div class="flex justify-between items-center border-b border-gray-800 pb-2">
+                <span class="font-bold text-purple-400">🌐 DOMAINS & SSL MANAGER</span>
+                <button onclick="toggleExtraBox('box-domains')" class="text-gray-400 hover:text-white">✕</button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
+                <input id="dom-name" placeholder="Domain (e.g. example.com)" class="bg-gray-950 border border-gray-800 rounded-xl px-3 py-2 text-white">
+                <input id="dom-tok" placeholder="CF Token (optional)" class="bg-gray-950 border border-gray-800 rounded-xl px-3 py-2 text-white">
+                <input id="dom-zid" placeholder="CF Zone ID (optional)" class="bg-gray-950 border border-gray-800 rounded-xl px-3 py-2 text-white">
+                <button onclick="webAddDomain()" class="bg-purple-600 hover:bg-purple-500 text-white rounded-xl font-bold py-2">➕ Add Domain</button>
+            </div>
+            <div id="domains-list-box" class="space-y-2" id="domains-list-box">Loading...</div>
+        </div>
+
+        <!-- DNS & Presets Box -->
+        <div id="box-dns" class="glass-card rounded-2xl p-5 mb-8 hidden text-xs space-y-4">
+            <div class="flex justify-between items-center border-b border-gray-800 pb-2">
+                <span class="font-bold text-amber-400">⚡ CLOUDFLARE CLEAN IPS & PRESETS</span>
+                <button onclick="toggleExtraBox('box-dns')" class="text-gray-400 hover:text-white">✕</button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-2">
+                <select id="dns-dom" class="bg-gray-950 border border-gray-800 rounded-xl px-3 py-2 text-white">
+                    {% for d in domains %}<option value="{{ d.domain }}">{{ d.domain }}</option>{% endfor %}
+                </select>
+                <input id="dns-sub" placeholder="Subdomain (e.g. cdn)" class="bg-gray-950 border border-gray-800 rounded-xl px-3 py-2 text-white">
+                <input id="dns-ips" placeholder="IPs (1.1.1.1, 2.2.2.2)" class="bg-gray-950 border border-gray-800 rounded-xl px-3 py-2 text-white">
+                <button onclick="webAttachIps()" class="bg-amber-600 hover:bg-amber-500 text-white rounded-xl font-bold py-2">⚡ Attach IPs</button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2 pt-2 border-t border-gray-800">
+                <input id="preset-name" placeholder="Preset Name (e.g. main)" class="bg-gray-950 border border-gray-800 rounded-xl px-3 py-2 text-white">
+                <input id="preset-subs" placeholder="Subdomains (pool1-1, pool1-2)" class="bg-gray-950 border border-gray-800 rounded-xl px-3 py-2 text-white">
+                <button onclick="webSavePreset()" class="bg-cyan-700 hover:bg-cyan-600 text-white rounded-xl font-bold py-2">💾 Save Preset</button>
+            </div>
+            <div id="presets-list-box" class="text-gray-300"></div>
+        </div>
+
+        <!-- Backup & Restore Box -->
+        <div id="box-backup" class="max-w-7xl mx-auto mt-4 bg-gray-900/95 border border-gray-800 rounded-2xl p-5 hidden text-xs space-y-3 text-gray-200">
+  <div class="flex flex-wrap justify-between items-center border-b border-gray-800 pb-2 gap-2">
+    <span class="font-bold text-emerald-400">BACKUP & RESTORE (NEWEST FIRST)</span>
+    <div class="flex flex-wrap gap-2">
+      <button type="button" onclick="webCreateBackup()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-xl font-bold">+ Create Backup</button>
+      <button type="button" id="btn-select-all" onclick="toggleSelectAllBackups()" class="bg-cyan-700 hover:bg-cyan-600 text-white px-3 py-1.5 rounded-xl font-bold">Select All</button>
+      <button type="button" onclick="webDownloadSelected()" class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-xl font-bold">Download Selected</button>
+      <button type="button" onclick="webDeleteSelected()" class="bg-red-700 hover:bg-red-600 text-white px-3 py-1.5 rounded-xl font-bold">Delete Selected</button>
+      <button type="button" onclick="toggleExtraBox('box-backup')" class="text-gray-400 hover:text-white px-2">✕</button>
+    </div>
+  </div>
+  <div id="last-backup-dl" class="hidden bg-emerald-950/60 border border-emerald-700/60 p-3 rounded-xl flex justify-between items-center"></div>
+  <div id="backups-list-box" class="space-y-2" id="domains-list-box">Loading...</div>
+</div>
+
+        <!-- Logs Box -->
+        <div id="box-logs" class="glass-card rounded-2xl p-5 mb-8 hidden text-xs space-y-3">
+            <div class="flex justify-between items-center border-b border-gray-800 pb-2">
+                <span class="font-bold text-cyan-400">📋 DEPLOYER LOGS</span>
+                <div class="flex gap-2">
+                    <button onclick="webLoadLogs()" class="bg-gray-800 hover:bg-gray-700 text-cyan-300 px-3 py-1 rounded-xl">🔄 Reload</button>
+                    <button onclick="toggleExtraBox('box-logs')" class="text-gray-400 hover:text-white">✕</button>
+                </div>
+            </div>
+            <pre id="logs-content-box" class="bg-black p-3 rounded-xl border border-gray-800 text-[11px] text-gray-300 max-h-60 overflow-y-auto" id="domains-list-box">Loading...</pre>
+        </div>
+
+        <!-- Domains Bar -->
+        <div class="glass-card rounded-2xl p-5 mb-8">
+            <h2 class="text-xs font-bold tracking-widest text-cyan-400 mb-3 uppercase">🌐 Registered Cloudflare Domains & Wildcards</h2>
+            <div class="flex flex-wrap gap-2.5">
+                {% for d in domains %}
+                <div class="bg-gray-900/90 border border-gray-800 px-3.5 py-2 rounded-xl text-xs flex items-center gap-2.5">
+                    <span class="text-emerald-400">●</span>
+                    <span class="font-bold text-white">{{ d.domain }}</span>
+                    <span class="text-gray-500 text-[10px]">(Zone: {{ d.zone_id[:8] }}...)</span>
+                </div>
+                {% else %}
+                <span class="text-gray-500 text-xs">No domains registered yet. Add a domain via terminal `pg-deploy`.</span>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- Nodes List -->
+        <div class="space-y-6">
+            {% for n in nodes %}
+            {% set idx = loop.index0 %}
+            <div class="glass-card rounded-2xl p-6 shadow-xl border-l-4 border-l-emerald-500" id="node-card-{{ idx }}">
+                <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center border-b border-gray-800/80 pb-5 mb-5 gap-4">
+                    <div>
+                        <div class="flex items-center gap-3">
+                            <span class="text-xl font-black text-white">{{ n.hostname }}</span>
+                            <span class="text-[10px] bg-purple-500/10 text-purple-300 px-2.5 py-1 rounded-lg border border-purple-500/30 uppercase font-bold">{{ n.protocol }}</span>
+                            <span id="status-badge-{{ idx }}" class="text-[10px] bg-gray-800 text-gray-400 px-2.5 py-1 rounded-lg font-bold">Checking...</span>
+                        </div>
+                        <p class="text-gray-400 text-xs mt-1.5 flex flex-wrap gap-3">
+                            <span>IP: <strong class="text-cyan-300">{{ n.ip }}</strong></span>
+                            <span class="text-gray-600">•</span>
+                            <span>Master Link: <strong class="text-emerald-300">{{ n.address }}</strong></span>
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button onclick="openVaultModal({{ idx }}, '{{ n.hostname }}')" class="bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs px-3.5 py-2 rounded-xl font-bold btn-action shadow-md">🔐 Multi-SSL Vault</button>
+                        <button onclick="nodeAction({{ idx }}, 'restart')" class="bg-blue-600/90 hover:bg-blue-500 text-white text-xs px-3.5 py-2 rounded-xl font-bold btn-action shadow-md">♻️ Restart</button>
+                        <button onclick="nodeAction({{ idx }}, 'update_xray')" class="bg-indigo-600/90 hover:bg-indigo-500 text-white text-xs px-3.5 py-2 rounded-xl font-bold btn-action shadow-md">📦 Update Xray</button>
+                        <button onclick="nodeAction({{ idx }}, 'bbr_toggle')" class="bg-amber-600/90 hover:bg-amber-500 text-white text-xs px-3.5 py-2 rounded-xl font-bold btn-action shadow-md">🚀 BBR</button>
+                        <button onclick="purgeNodePrompt({{ idx }}, '{{ n.hostname }}')" class="bg-red-600/90 hover:bg-red-500 text-white text-xs px-3.5 py-2 rounded-xl font-bold btn-action shadow-md">💣 Uninstall</button>
+                    </div>
+                </div>
+
+                <!-- Node Grid -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs mb-4">
+                    <div class="bg-gray-900/80 p-4 rounded-xl border border-gray-800/80">
+                        <div class="text-gray-400 font-bold mb-2 uppercase text-[10px] tracking-wider text-cyan-400">Connection Info</div>
+                        <div class="flex justify-between py-1.5 border-b border-gray-800"><span>Address:</span> <button onclick="copyText('{{ n.address }}')" class="text-cyan-400 font-bold hover:underline">Copy 📋</button></div>
+                        <div class="flex justify-between py-1.5 border-b border-gray-800"><span>Ports (Service/API):</span> <span class="text-white font-bold">{{ n.service_port }} / {{ n.api_port }}</span></div>
+                        <div class="flex justify-between py-1.5"><span>API Key UUID:</span> <button onclick="copyText('{{ n.api_token }}')" class="text-amber-400 font-bold hover:underline">Copy UUID 📋</button></div>
+                    </div>
+
+                    <div class="bg-gray-900/80 p-4 rounded-xl border border-gray-800/80">
+                        <div class="text-gray-400 font-bold mb-2 uppercase text-[10px] tracking-wider text-cyan-400">Telemetry & Disk Paths</div>
+                        <div class="flex justify-between py-1.5 border-b border-gray-800"><span>TCP BBR:</span> <span id="bbr-{{ idx }}" class="text-gray-400">...</span></div>
+                        <div class="flex justify-between py-1.5 border-b border-gray-800"><span>Xray Core:</span> <span id="xray-{{ idx }}" class="text-gray-400">...</span></div>
+                        <div class="flex justify-between py-1.5">
+                            <span>Default Cert Paths:</span>
+                            <div class="flex gap-2">
+                                <button onclick="copyText('/var/lib/pg-node/certs/{{ n.base_domain }}/fullchain.pem')" class="text-emerald-400 font-bold hover:underline">Cert 📋</button>
+                                <button onclick="copyText('/var/lib/pg-node/certs/{{ n.base_domain }}/privkey.pem')" class="text-rose-400 font-bold hover:underline">Key 📋</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-gray-900/80 p-4 rounded-xl border border-gray-800/80">
+                        <div class="text-gray-400 font-bold mb-2 uppercase text-[10px] tracking-wider text-cyan-400">Cloudflare DNS Records ({{ n.dns_records|length }})</div>
+                        <div class="max-h-24 overflow-y-auto space-y-1.5 pr-1 text-[11px]">
+                            {% for r in n.dns_records %}
+                            <div class="text-gray-300 truncate">• {{ r }}</div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Leaf Cert Bar -->
+                <div class="bg-gray-950/90 border border-gray-800 rounded-xl p-3.5 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 text-xs">
+                    <span class="text-gray-400">🔒 Active Master Panel SSL Certificate (Leaf &lt;2048 chars):</span>
+                    <button onclick="copyNodeLeaf({{ idx }})" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl font-bold btn-action shadow">📋 Copy Active Leaf Cert</button>
+                </div>
+                <textarea id="leaf-store-{{ idx }}" class="hidden"></textarea>
+            </div>
+            {% else %}
+            <div class="glass-card rounded-2xl p-16 text-center text-gray-400">
+                <div class="text-4xl mb-3">🛰️</div>
+                <div class="text-base font-bold text-white mb-1">No Active Nodes Deployed Yet</div>
+                <p class="text-xs text-gray-500 mb-4">You can deploy new nodes instantly using the top right button or via terminal.</p>
+                <button onclick="openDeployModal()" class="bg-cyan-600 hover:bg-cyan-500 text-white px-5 py-2.5 rounded-xl text-xs font-bold btn-action shadow-lg">Deploy First Node Now</button>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Deploy Node Modal -->
+    <div id="deploy-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+        <div class="bg-gray-900 border border-cyan-500/40 rounded-2xl max-w-xl w-full p-6 shadow-2xl text-xs max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b border-gray-800 pb-3 mb-4">
+                <h3 class="text-sm font-bold text-cyan-400">🚀 Deploy New PasarGuard Node</h3>
+                <button onclick="closeDeployModal()" class="text-gray-400 hover:text-white text-base font-bold">✕</button>
+            </div>
+            <form id="deploy-form" onsubmit="submitDeploy(event)" class="space-y-3">
+                <div>
+                    <label class="block text-gray-400 mb-1">Select Domain Profile:</label>
+                    <select id="d-dom" class="w-full bg-gray-950 border border-gray-800 rounded-xl px-3.5 py-2 text-white">
+                        {% for d in domains %}
+                        <option value="{{ d.domain }}">{{ d.domain }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-gray-400 mb-1">Node Hostname:</label>
+                        <input id="d-host" type="text" value="node-de1" required class="w-full bg-gray-950 border border-gray-800 rounded-xl px-3.5 py-2 text-white">
+                    </div>
+                    <div>
+                        <label class="block text-gray-400 mb-1">Primary Server IPv4:</label>
+                        <input id="d-ip" type="text" placeholder="e.g. 195.201.x.x" required class="w-full bg-gray-950 border border-gray-800 rounded-xl px-3.5 py-2 text-white">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-gray-400 mb-1">SSH Port [22]:</label>
+                        <input id="d-port" type="number" value="22" class="w-full bg-gray-950 border border-gray-800 rounded-xl px-3.5 py-2 text-white">
+                    </div>
+                    <div>
+                        <label class="block text-gray-400 mb-1">SSH User [root]:</label>
+                        <input id="d-user" type="text" value="root" class="w-full bg-gray-950 border border-gray-800 rounded-xl px-3.5 py-2 text-white">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-gray-400 mb-1">SSH Password:</label>
+                    <input id="d-pass" type="text" placeholder="Server root password" required class="w-full bg-gray-950 border border-gray-800 rounded-xl px-3.5 py-2 text-white">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-gray-400 mb-1">Service Port [62050]:</label>
+                        <input id="d-sport" type="number" value="62050" class="w-full bg-gray-950 border border-gray-800 rounded-xl px-3.5 py-2 text-white">
+                    </div>
+                    <div>
+                        <label class="block text-gray-400 mb-1">API Port [62051]:</label>
+                        <input id="d-aport" type="number" value="62051" class="w-full bg-gray-950 border border-gray-800 rounded-xl px-3.5 py-2 text-white">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-gray-400 mb-1">Protocol:</label>
+                    <select id="d-proto" class="w-full bg-gray-950 border border-gray-800 rounded-xl px-3.5 py-2 text-white">
+                        <option value="grpc">gRPC (Recommended)</option>
+                        <option value="rest">REST</option>
+                    </select>
+                </div>
+                <button type="submit" id="deploy-btn" class="w-full bg-cyan-600 hover:bg-cyan-500 text-white py-2.5 rounded-xl font-bold btn-action shadow-lg mt-2">Initialize & Deploy Node via SSH</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Multi-SSL Vault Modal -->
+    <div id="vault-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4 z-50">
+        <div class="glass-card rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl">
+            <div class="flex justify-between items-center p-5 border-b border-gray-800">
+                <div class="flex items-center gap-3">
+                    <h3 class="text-sm font-bold text-cyan-400" id="vault-modal-title">🔐 Multi-SSL Vault Explorer</h3>
+                    <button id="vault-refresh-btn" class="bg-gray-800 hover:bg-gray-700 text-cyan-300 text-xs px-3 py-1.5 rounded-xl border border-gray-700">🔄 Refresh</button>
+                </div>
+                <button onclick="closeVaultModal()" class="text-gray-400 hover:text-white text-base font-bold">✕</button>
+            </div>
+            <div id="vault-modal-body" class="p-6 overflow-y-auto space-y-6 text-xs">
+                Loading vault profiles...
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const urlParams = new URLSearchParams(window.location.search);
+        const token = urlParams.get('token') || '';
+        if (token) {
+            document.cookie = `pg_token=${token}; path=/; max-age=86400; SameSite=Lax`;
+        }
+
+        const CACHE_PREFIX = 'pg_deploy_v1_';
+
+        function showToast(msg, isErr=false) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.className = `fixed bottom-6 right-6 px-5 py-3 rounded-xl shadow-2xl font-bold z-50 text-xs ${isErr ? 'bg-red-600 border-red-400' : 'bg-emerald-600 border-emerald-400'} text-white border`;
+            t.classList.remove('hidden');
+            setTimeout(() => t.classList.add('hidden'), 3500);
+        }
+
+        function setCache(key, data) {
+            try { localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ts: Date.now(), data})); } catch (e) {}
+        }
+
+        function getCache(key, maxAgeMs = 300000) {
+            try {
+                const raw = localStorage.getItem(CACHE_PREFIX + key);
+                if (!raw) return null;
+                const parsed = JSON.parse(raw);
+                if (Date.now() - parsed.ts > maxAgeMs) return null;
+                return parsed.data;
+            } catch (e) { return null; }
+        }
+
+        function applyStatusToDom(idx, data) {
+            const badge = document.getElementById(`status-badge-${idx}`);
+            if (!badge) return;
+            if (data.online) {
+                badge.textContent = '● Online (API)';
+                badge.className = 'text-[10px] bg-emerald-500/10 text-emerald-400 px-2.5 py-1 rounded-lg border border-emerald-500/30 font-bold';
+            } else {
+                badge.textContent = '○ Unreachable';
+                badge.className = 'text-[10px] bg-amber-500/10 text-amber-400 px-2.5 py-1 rounded-lg border border-amber-500/30 font-bold';
+            }
+            document.getElementById(`bbr-${idx}`).textContent = data.bbr;
+            document.getElementById(`xray-${idx}`).textContent = data.xray;
+            document.getElementById(`leaf-store-${idx}`).value = data.leaf_cert || '';
+        }
+
+        async function loadNodeStatus(idx, force=false) {
+            const cacheKey = `node_status_${idx}`;
+            if (!force) {
+                const cached = getCache(cacheKey);
+                if (cached) applyStatusToDom(idx, cached);
+            }
+            try {
+                const res = await fetch(`/api/node/${idx}/status?token=${token}${force ? '&force=1' : ''}`);
+                const data = await res.json();
+                setCache(cacheKey, data);
+                applyStatusToDom(idx, data);
+            } catch (e) {}
+        }
+
+        function forceRefreshAll() {
+            localStorage.clear();
+            showToast('⚡ Clearing cache & fetching live node states...');
+            const count = {{ nodes|length }};
+            for (let i = 0; i < count; i++) loadNodeStatus(i, true);
+        }
+
+        function copyText(text) {
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(text).then(() => showToast('✔ Copied to clipboard!'));
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.left = '-9999px';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                showToast('✔ Copied to clipboard!');
+            }
+        }
+
+        function copyNodeLeaf(idx) {
+            const val = document.getElementById(`leaf-store-${idx}`).value;
+            if (!val) return showToast('Certificate still loading or unavailable', true);
+            copyText(val);
+        }
+
+        async function nodeAction(idx, action, extra={}) {
+            showToast(`⏳ Executing ${action}...`);
+            try {
+                const res = await fetch(`/api/node/${idx}/action?token=${token}`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({action, ...extra})
+                });
+                const data = await res.json();
+                if (data.ok) {
+                    showToast(`✔ ${data.message}`);
+                    localStorage.removeItem(CACHE_PREFIX + `node_status_${idx}`);
+                    localStorage.removeItem(CACHE_PREFIX + `node_vault_${idx}`);
+                    if (action === 'purge_node') {
+                        setTimeout(() => location.reload(), 1000);
+                    } else {
+                        loadNodeStatus(idx, true);
+                    }
+                } else {
+                    showToast(`✖ ${data.message}`, true);
+                }
+            } catch (e) { showToast('✖ Action failed', true); }
+        }
+
+        function purgeNodePrompt(idx, host) {
+            if (confirm(`Are you sure you want to completely uninstall ${host} and delete all its Cloudflare DNS records?`)) {
+                nodeAction(idx, 'purge_node');
+            }
+        }
+
+        function openDeployModal() {
+            document.getElementById('deploy-modal').classList.remove('hidden');
+            document.getElementById('deploy-modal').classList.add('flex');
+        }
+        function closeDeployModal() {
+            document.getElementById('deploy-modal').classList.add('hidden');
+            document.getElementById('deploy-modal').classList.remove('flex');
+        }
+
+        async function submitDeploy(e) {
+            e.preventDefault();
+            const btn = document.getElementById('deploy-btn');
+            btn.textContent = '⏳ Deploying Node via SSH (Please wait)...';
+            btn.disabled = true;
+
+            const payload = {
+                domain: document.getElementById('d-dom').value,
+                hostname: document.getElementById('d-host').value,
+                ip: document.getElementById('d-ip').value,
+                ssh_port: document.getElementById('d-port').value,
+                ssh_user: document.getElementById('d-user').value,
+                ssh_pass: document.getElementById('d-pass').value,
+                service_port: document.getElementById('d-sport').value,
+                api_port: document.getElementById('d-aport').value,
+                protocol: document.getElementById('d-proto').value
+            };
+
+            try {
+                const res = await fetch(`/api/node/deploy?token=${token}`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (data.ok) {
+                    showToast('✔ Node deployed successfully!');
+                    setTimeout(() => location.reload(), 1200);
+                } else {
+                    showToast(`✖ ${data.message}`, true);
+                    btn.textContent = 'Initialize & Deploy Node via SSH';
+                    btn.disabled = false;
+                }
+            } catch (err) {
+                showToast('✖ Deployment request failed', true);
+                btn.textContent = 'Initialize & Deploy Node via SSH';
+                btn.disabled = false;
+            }
+        }
+
+        function renderVaultProfiles(profiles) {
+            const body = document.getElementById('vault-modal-body');
+            if (!profiles || profiles.length === 0) {
+                body.innerHTML = '<div class="text-red-400">No certificates found on remote node.</div>';
+                return;
+            }
+            let html = '';
+            profiles.forEach((p, i) => {
+                const encLeaf = encodeURIComponent(p.leaf_cert);
+                const encFull = encodeURIComponent(p.fullchain);
+                const encKey = encodeURIComponent(p.privkey);
+                html += `
+                <div class="bg-gray-950 border ${p.active ? 'border-emerald-500' : 'border-gray-800'} rounded-2xl p-5">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center border-b border-gray-800 pb-3 mb-3 gap-2">
+                        <div>
+                            <span class="font-bold text-emerald-400 text-xs">[PROFILE ${i+1}] ${p.cert_path}</span>
+                            <div class="text-gray-400 mt-0.5 text-[11px]">${p.active ? '● ACTIVE PANEL SERVICE SSL' : '○ Stored Inbound Vault'} │ Subject: <span class="text-white">${p.subject}</span> │ Chain: ${p.levels} Level(s)</div>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <button onclick="copyText(decodeURIComponent('${encLeaf}'))" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-1.5 rounded-xl font-bold btn-action">📋 Copy Leaf</button>
+                            <button onclick="copyText(decodeURIComponent('${encKey}'))" class="bg-rose-600 hover:bg-rose-500 text-white px-3 py-1.5 rounded-xl font-bold btn-action">🔑 Copy Key</button>
+                            <button onclick="copyText(decodeURIComponent('${encFull}'))" class="bg-cyan-700 hover:bg-cyan-600 text-white px-3 py-1.5 rounded-xl font-bold btn-action">📜 Copy FullChain</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2 bg-gray-900 p-3 rounded-xl border border-gray-800 mb-3 text-[11px]">
+                        <div class="flex justify-between items-center">
+                            <span class="text-gray-400">Cert Path: <code class="text-cyan-300">${p.cert_path}</code></span>
+                            <button onclick="copyText('${p.cert_path}')" class="text-cyan-400 font-bold hover:underline">Copy 📋</button>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-gray-400">Key Path: <code class="text-cyan-300">${p.key_path}</code></span>
+                            <button onclick="copyText('${p.key_path}')" class="text-cyan-400 font-bold hover:underline">Copy 📋</button>
+                        </div>
+                    </div>
+                    <details class="text-gray-400">
+                        <summary class="cursor-pointer hover:text-white font-bold text-[11px]">👁️ View Raw Certificate & Key Boxes</summary>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
+                            <div>
+                                <div class="text-emerald-400 font-bold mb-1">1. LEAF CERTIFICATE CONTENT:</div>
+                                <pre class="bg-black p-2.5 rounded-xl border border-gray-800 text-[10px] text-emerald-300 max-h-48 overflow-y-auto">${p.leaf_cert}</pre>
+                            </div>
+                            <div>
+                                <div class="text-rose-400 font-bold mb-1">2. KEY CONTENT BOX:</div>
+                                <pre class="bg-black p-2.5 rounded-xl border border-gray-800 text-[10px] text-rose-300 max-h-48 overflow-y-auto">${p.privkey}</pre>
+                            </div>
+                        </div>
+                    </details>
+                </div>`;
+            });
+            body.innerHTML = html;
+        }
+
+        async function openVaultModal(idx, host, force=false) {
+            const modal = document.getElementById('vault-modal');
+            const body = document.getElementById('vault-modal-body');
+            document.getElementById('vault-modal-title').textContent = `🔐 Multi-SSL Vault & Dossier — ${host}`;
+            document.getElementById('vault-refresh-btn').onclick = () => openVaultModal(idx, host, true);
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            const cacheKey = `node_vault_${idx}`;
+            if (!force) {
+                const cached = getCache(cacheKey, 600000);
+                if (cached) { renderVaultProfiles(cached); return; }
+            }
+
+            body.innerHTML = '<div class="text-center py-8 text-cyan-400">Scanning remote /var/lib/pg-node/certs/...</div>';
+            try {
+                const res = await fetch(`/api/node/${idx}/vault?token=${token}${force ? '&force=1' : ''}`);
+                const data = await res.json();
+                setCache(cacheKey, data.profiles || []);
+                renderVaultProfiles(data.profiles || []);
+            } catch (e) { body.innerHTML = '<div class="text-red-400">Failed to load vault details.</div>'; }
+        }
+
+        function closeVaultModal() {
+            const modal = document.getElementById('vault-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const count = {{ nodes|length }};
+            for (let i = 0; i < count; i++) loadNodeStatus(i, false);
+        });
+    </script>
+
+<script>
+window.toggleExtraBox = function(id) {
+  const ids = ['box-domains', 'box-dns', 'box-backup', 'box-logs'];
+  const el = document.getElementById(id);
+  if (!el) return;
+  const isVisible = el.style.display === 'block';
+  ids.forEach(x => {
+    const item = document.getElementById(x);
+    if (item) {
+      item.classList.add('hidden');
+      item.style.display = 'none';
+    }
+  });
+  if (!isVisible) {
+    el.classList.remove('hidden');
+    el.style.display = 'block';
+    if (id === 'box-domains' && typeof webLoadDomains === 'function') webLoadDomains();
+    if (id === 'box-dns' && typeof webLoadPresets === 'function') webLoadPresets();
+    if (id === 'box-backup' && typeof webLoadBackups === 'function') webLoadBackups();
+    if (id === 'box-logs' && typeof webLoadLogs === 'function') webLoadLogs();
+  }
+};
+</script>
+
+
+<script>
+window.currentBackupsList = [];
+
+window.webCreateBackup = async function() {
+  const res = await fetch('/api/backups/create', {method: 'POST'});
+  const d = await res.json();
+  alert(d.message);
+  if (d.ok) {
+    const dl = document.getElementById('last-backup-dl');
+    dl.classList.remove('hidden');
+    dl.style.display = 'flex';
+    dl.innerHTML = `<span>Ready: <strong class="text-white">${d.name}</strong> (${d.datetime})</span><a href="${d.download_url}" class="bg-emerald-500 text-black font-bold px-3 py-1 rounded-lg">Download</a>`;
+    webLoadBackups();
+  }
+};
+
+window.webLoadBackups = async function() {
+  const res = await fetch('/api/backups');
+  const d = await res.json();
+  const box = document.getElementById('backups-list-box');
+  window.currentBackupsList = d.backups || [];
+  if (!window.currentBackupsList.length) {
+    box.innerHTML = '<div class="text-gray-500">No backups found.</div>';
+    return;
+  }
+  box.innerHTML = window.currentBackupsList.map((b, idx) => `
+    <div class="flex flex-wrap justify-between items-center bg-gray-950 border border-gray-800 p-3 rounded-xl gap-2">
+      <label class="flex items-center gap-2 cursor-pointer">
+        <input type="checkbox" class="bk-check rounded" data-name="${b.name}" data-idx="${idx}">
+        <span class="text-cyan-400 font-mono">${b.datetime}</span>
+        <strong class="text-white">${b.name}</strong>
+        <span class="text-gray-500">(${b.size} B)</span>
+      </label>
+      <div class="flex gap-2">
+        <a href="${b.download_url}" class="bg-blue-700 hover:bg-blue-600 text-white px-2.5 py-1 rounded-lg font-bold">Download</a>
+        <button type="button" <button type="button" onclick="webRenameBackup('${b.name}')" class="bg-purple-700 hover:bg-purple-600 text-white px-2.5 py-1 rounded-lg font-bold">Rename</button>
+        <button type="button" onclick="webRestoreBackup('${b.name}')" class="bg-amber-600 hover:bg-amber-500 text-white px-2.5 py-1 rounded-lg font-bold">Restore</button>
+      </div>
+    </div>
+  `).join('');
+};
+
+window.selectOldestAndLatest = function() {
+  const checks = Array.from(document.querySelectorAll('.bk-check'));
+  checks.forEach(c => c.checked = false);
+  if (checks.length === 1) {
+    checks[0].checked = true;
+  } else if (checks.length > 1) {
+    checks[0].checked = true;                  // آخرین بکاپ (جدیدترین)
+    checks[checks.length - 1].checked = true;  // قدیمی‌ترین بکاپ
+  }
+};
+
+window.getSelectedBackups = function() {
+  return Array.from(document.querySelectorAll('.bk-check:checked')).map(c => c.dataset.name);
+};
+
+window.webDownloadSelected = async function() {
+  const names = getSelectedBackups();
+  if (!names.length) { alert('Select at least one backup.'); return; }
+  if (names.length === 1) {
+    window.location.href = '/api/backups/download/' + encodeURIComponent(names[0]);
+    return;
+  }
+  const res = await fetch('/api/backups/download-bulk', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({names})
+  });
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'selected_backups.tar.gz';
+  a.click();
+  URL.revokeObjectURL(url);
+};
+
+window.webDeleteSelected = async function() {
+  const names = getSelectedBackups();
+  if (!names.length) { alert('Select at least one backup to delete.'); return; }
+  if (!confirm('Delete ' + names.length + ' selected backup(s)?')) return;
+  const res = await fetch('/api/backups/delete-bulk', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({names})
+  });
+  const d = await res.json();
+  alert(d.message);
+  webLoadBackups();
+};
+
+window.webRestoreBackup = async function(name) {
+  if (!confirm('Restore ' + name + '?')) return;
+  const res = await fetch('/api/backups/restore', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({name})
+  });
+  const d = await res.json();
+  alert(d.message);
+  if (d.ok) location.reload();
+};
+</script>
+
+
+<script>
+window.toggleSelectAllBackups = function() {
+  const checks = Array.from(document.querySelectorAll('.bk-check'));
+  if (!checks.length) return;
+  const allChecked = checks.every(c => c.checked);
+  checks.forEach(c => c.checked = !allChecked);
+  const btn = document.getElementById('btn-select-all');
+  if (btn) btn.textContent = allChecked ? 'Select All' : 'Unselect All';
+};
+</script>
+
+
+<script>
+window.webRenameBackup = async function(oldName) {
+  const baseDefault = oldName.replace(/\.tar\.gz$/, '');
+  const input = prompt('Enter new backup name:', baseDefault);
+  if (!input || !input.trim()) return;
+  const res = await fetch('/api/backups/rename', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({old_name: oldName, new_name: input.trim()})
+  });
+  const d = await res.json();
+  alert(d.message);
+  if (d.ok) webLoadBackups();
+};
+</script>
+
+
+<script>
+window.webLoadDomains = async function() {
+  const box = document.getElementById('domains-list-box') || document.querySelector('#box-domains .space-y-2') || document.querySelector('[id*="domain"] .space-y-2');
+  try {
+    const res = await fetch('/api/domains');
+    const d = await res.json();
+    const list = d.domains || [];
+    if (box) {
+      box.innerHTML = list.length
+        ? list.map(x => `<div class="flex justify-between items-center bg-gray-950 border border-gray-800 px-3 py-2 rounded-xl"><span><strong class="text-white">${x.domain}</strong> <span class="text-gray-400">(Zone: ${x.zone_id || '-'})</span></span><span class="text-emerald-400">${x.ssl_status || 'ready'}</span></div>`).join('')
+        : '<div class="text-gray-500">No domains configured.</div>';
+    }
+  } catch (e) {
+    if (box) box.innerHTML = '<div class="text-amber-400">Unable to load domains API.</div>';
+  }
+};
+document.addEventListener('DOMContentLoaded', () => {
+  if (typeof window.webLoadDomains === 'function') window.webLoadDomains();
+  document.querySelectorAll('button').forEach(btn => {
+    if (btn.textContent.includes('Domains & SSL')) {
+      btn.addEventListener('click', () => setTimeout(window.webLoadDomains, 100));
+    }
+  });
+});
+</script>
+
+
+<script>
+window.webDeleteDomain = async function(dom) {
+  if (!confirm('Delete domain ' + dom + '?')) return;
+  const res = await fetch('/api/domains/delete', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({domain: dom})
+  });
+  const d = await res.json();
+  alert(d.message);
+  if (typeof window.webLoadDomains === 'function') window.webLoadDomains();
+};
+window.webIssueDomainSSL = async function(dom) {
+  const wildcard = confirm('Issue wildcard (*.' + dom + ') via Cloudflare DNS-01? Cancel for HTTP-01.');
+  const res = await fetch('/api/domains/issue-ssl', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({domain: dom, wildcard})
+  });
+  const d = await res.json();
+  alert(d.message);
+  if (typeof window.webLoadDomains === 'function') window.webLoadDomains();
+};
+const _origLoadDomains = window.webLoadDomains;
+window.webLoadDomains = async function() {
+  if (_origLoadDomains) await _origLoadDomains();
+  const box = document.getElementById('domains-list-box');
+  if (!box) return;
+  const res = await fetch('/api/domains');
+  const d = await res.json();
+  const list = d.domains || [];
+  if (!list.length) return;
+  box.innerHTML = list.map(x => `
+    <div class="flex flex-wrap justify-between items-center bg-gray-950 border border-gray-800 px-3 py-2 rounded-xl gap-2">
+      <div>
+        <strong class="text-white">${x.domain}</strong>
+        <span class="text-gray-400"> (Zone: ${x.zone_id || '-'})</span>
+        <span class="ml-2 text-emerald-400">[${x.ssl_status || 'ready'}]</span>
+      </div>
+      <div class="flex gap-2">
+        <button type="button" onclick="webIssueDomainSSL('${x.domain}')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-2.5 py-1 rounded-lg font-bold">Issue SSL</button>
+        <button type="button" onclick="webDeleteDomain('${x.domain}')" class="bg-red-700 hover:bg-red-600 text-white px-2.5 py-1 rounded-lg font-bold">Delete</button>
+      </div>
+    </div>
+  `).join('');
+};
+</script>
+
+
+<script>
+window.webEditDomain = async function(dom, curZone) {
+  const newDom = prompt('Domain name:', dom);
+  if (!newDom || !newDom.trim()) return;
+  const newZone = prompt('Cloudflare Zone ID:', curZone || '');
+  if (newZone === null) return;
+  const newTok = prompt('New Cloudflare API Token (leave blank to keep current):', '');
+  if (newTok === null) return;
+  const res = await fetch('/api/domains/edit', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({old_domain: dom, new_domain: newDom.trim(), zone_id: newZone.trim(), cf_token: newTok.trim()})
+  });
+  const d = await res.json();
+  alert(d.message);
+  if (typeof window.webLoadDomains === 'function') window.webLoadDomains();
+};
+
+window.webScanCerts = async function() {
+  const res = await fetch('/api/domains/scan-certs', {method: 'POST'});
+  const d = await res.json();
+  alert(d.message + (d.found && d.found.length ? '\nCerts: ' + d.found.join(', ') : ''));
+  if (typeof window.webLoadDomains === 'function') window.webLoadDomains();
+};
+
+window.webSubdomainSSL = async function() {
+  const sub = prompt('Enter full subdomain (e.g. panel.mediacover.shop):', '');
+  if (!sub || !sub.trim()) return;
+  const res = await fetch('/api/domains/subdomain-ssl', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({subdomain: sub.trim()})
+  });
+  const d = await res.json();
+  alert(d.message);
+  if (typeof window.webLoadDomains === 'function') window.webLoadDomains();
+};
+
+window.webPushCerts = async function(dom) {
+  const res = await fetch('/api/domains/push-certs', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({domain: dom})
+  });
+  const d = await res.json();
+  alert(d.message);
+};
+
+window.webQuickCfDns = async function() {
+  const zone_id = prompt('Cloudflare Zone ID:', '');
+  if (!zone_id) return;
+  const cf_token = prompt('Cloudflare API Token:', '');
+  if (!cf_token) return;
+  const type = prompt('Record Type (A or CNAME):', 'A');
+  if (!type) return;
+  const name = prompt('Record Name (e.g. sub or @):', '');
+  if (!name) return;
+  const content = prompt('Content (IP or target):', '');
+  if (!content) return;
+  const proxied = confirm('Enable Cloudflare Proxy (orange cloud)?');
+  const res = await fetch('/api/domains/cf-dns', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({zone_id: zone_id.trim(), cf_token: cf_token.trim(), type: type.trim(), name: name.trim(), content: content.trim(), proxied})
+  });
+  const d = await res.json();
+  alert(d.message);
+};
+
+const _origLoadDomainsV2 = window.webLoadDomains;
+window.webLoadDomains = async function() {
+  if (_origLoadDomainsV2) await _origLoadDomainsV2();
+  const box = document.getElementById('domains-list-box');
+  if (!box) return;
+  if (box.parentElement && !document.getElementById('dom-extra-tools')) {
+    box.insertAdjacentHTML('afterend', `
+      <div id="dom-extra-tools" class="flex flex-wrap gap-2 pt-3 mt-3 border-t border-gray-800">
+        <button type="button" onclick="webScanCerts()" class="bg-cyan-700 hover:bg-cyan-600 text-white px-3 py-1.5 rounded-xl font-bold">🔍 Scan & Import Certs</button>
+        <button type="button" onclick="webSubdomainSSL()" class="bg-teal-700 hover:bg-teal-600 text-white px-3 py-1.5 rounded-xl font-bold">🌐 Create & Issue Subdomain SSL</button>
+        <button type="button" onclick="webQuickCfDns()" class="bg-amber-700 hover:bg-amber-600 text-white px-3 py-1.5 rounded-xl font-bold">⚡ Quick CF DNS Record</button>
+      </div>
+    `);
+  }
+  const res = await fetch('/api/domains');
+  const d = await res.json();
+  const list = d.domains || [];
+  if (!list.length) return;
+  box.innerHTML = list.map(x => `
+    <div class="flex flex-wrap justify-between items-center bg-gray-950 border border-gray-800 px-3 py-2 rounded-xl gap-2">
+      <div>
+        <strong class="text-white">${x.domain}</strong>
+        <span class="text-gray-400"> (Zone: ${x.zone_id || '-'})</span>
+        <span class="ml-2 text-emerald-400">[${x.ssl_status || 'ready'}]</span>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" onclick="webIssueDomainSSL('${x.domain}')" class="bg-indigo-600 hover:bg-indigo-500 text-white px-2.5 py-1 rounded-lg font-bold">Issue SSL</button>
+        <button type="button" onclick="webPushCerts('${x.domain}')" class="bg-emerald-700 hover:bg-emerald-600 text-white px-2.5 py-1 rounded-lg font-bold">Push/Reload Cert</button>
+        <button type="button" onclick="webEditDomain('${x.domain}', '${x.zone_id || ''}')" class="bg-purple-700 hover:bg-purple-600 text-white px-2.5 py-1 rounded-lg font-bold">Edit</button>
+        <button type="button" onclick="webDeleteDomain('${x.domain}')" class="bg-red-700 hover:bg-red-600 text-white px-2.5 py-1 rounded-lg font-bold">Delete</button>
+      </div>
+    </div>
+  `).join('');
+};
+</script>
+
+</body>
+</html>
