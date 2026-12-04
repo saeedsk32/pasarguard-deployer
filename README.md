@@ -5,7 +5,7 @@ Modular CLI and Web Dashboard orchestrator by Saeed SK (@saeedsk32) for PasarGua
 ## One-Line Installation (v1.0.0.4)
 
 ```bash
-bash -c 'set -e; git clone -b v1.0.0.4 --depth 1 [https://github.com/saeedsk32/pasarguard-deployer.git](https://github.com/saeedsk32/pasarguard-deployer.git) /root/pasarguard-deployer 2>/dev/null || (cd /root/pasarguard-deployer && git fetch -t && git checkout v1.0.0.4); cd /root/pasarguard-deployer; chmod +x install.sh deploy.sh modules/*.sh; bash install.sh'
+bash -c 'set -e; git clone -b v1.0.0.4 --depth 1 https://github.com/saeedsk32/pasarguard-deployer.git /root/pasarguard-deployer 2>/dev/null || (cd /root/pasarguard-deployer && git fetch -t && git checkout v1.0.0.4); cd /root/pasarguard-deployer; chmod +x install.sh deploy.sh modules/*.sh; bash install.sh'
 ```
 
 ## What is New in v1.0.0.4
